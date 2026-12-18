@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TripSplit — Group Travel Expense Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .tab-active { background: #2563eb; color: #fff; }
+    .modal-bg { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(2px); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen pb-16">
+
+  <!-- Read-Only / Shared Banner -->
+  <div id="sharedBanner" class="hidden bg-indigo-600 text-white px-4 py-2.5 text-sm">
+    <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <span id="sharedBannerText">You are viewing a shared trip.</span>
+      <div class="flex gap-2">
+        <button onclick="saveSharedTripLocally()" class="bg-white text-indigo-700 font-semibold px-3 py-1 rounded-lg text-xs hover:bg-indigo-50">
+          Save Copy to My Device
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">₹</div>
+        <div>
+          <h1 class="font-bold text-slate-900 leading-tight">TripSplit</h1>
+          <p class="text-xs text-slate-500">Group Travel Expense Tracker</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <select id="tripSelector" onchange="switchTrip(this.value)" class="text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-medium max-w-[160px] truncate"></select>
+        <button onclick="openNewTripModal()" class="text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 font-medium" title="New Trip">+ Trip</button>
+        <button onclick="openShareModal()" class="text-sm px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-sm">
+          Share
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-4xl mx-auto px-4 pb-2.5 flex gap-2 overflow-x-auto">
+      <button onclick="setTab('overview')" id="tab-overview" class="tab-btn px-3.5 py-1.5 rounded-lg text-sm font-medium bg-slate-100 text-slate-700">Overview</button>
+      <button onclick="setTab('expenses')" id="tab-expenses" class="tab-btn px-3.5 py-1.5 rounded-lg text-sm font-medium bg-slate-100 text-slate-700">Expenses</button>
+      <button onclick="setTab('members')" id="tab-members" class="tab-btn px-3.5 py-1.5 rounded-lg text-sm font-medium bg-slate-100 text-slate-700">Members</button>
+      <button onclick="setTab('settle')" id="tab-settle" class="tab-btn px-3.5 py-1.5 rounded-lg text-sm font-medium bg-slate-100 text-slate-700">Settle Up</button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-4xl mx-auto px-4 py-5">
+
+    <!-- OVERVIEW TAB -->
+    <section id="view-overview" class="space-y-5">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500">Total Spent</div>
+          <div id="statTotal" class="text-xl font-bold text-slate-900 mt-1">₹0</div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500">Per Person Avg</div>
+          <div id="statAvg" class="text-xl font-bold text-blue-600 mt-1">₹0</div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500">Travelers</div>
+          <div id="statMembers" class="text-xl font-bold text-slate-900 mt-1">0</div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500">Expenses</div>
+          <div id="statCount" class="text-xl font-bold text-slate-900 mt-1">0</div>
+        </div>
+      </div>
+
+      <!-- Budget Bar -->
+      <div id="budgetCard" class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm hidden">
+        <div class="flex justify-between text-sm mb-1.5">
+          <span class="font-semibold">Trip Budget</span>
+          <span id="budgetText" class="text-slate-600"></span>
+        </div>
+        <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
+          <div id="budgetBar" class="h-3 rounded-full bg-blue-600 transition-all" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Category Breakdown -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <h2 class="font-bold text-slate-900 mb-3">Spending by Category</h2>
+        <div id="categoryBreakdown" class="space-y-3"></div>
+      </div>
+
+      <!-- Member Balances Summary -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <h2 class="font-bold text-slate-900 mb-3">Member Summary (Paid vs Share)</h2>
+        <div id="memberSummaryList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- EXPENSES TAB -->
+    <section id="view-expenses" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex gap-2 flex-1 min-w-[200px]">
+          <input id="searchExpense" oninput="render()" type="text" placeholder="Search expense..." class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+          <select id="filterCategory" onchange="render()" class="text-sm border border-slate-300 rounded-xl px-2.5 py-2 bg-white">
+            <option value="All">All Categories</option>
+            <option value="Transport">Transport</option>
+            <option value="Stay">Stay</option>
+            <option value="Food">Food</option>
+            <option value="Tickets">Tickets</option>
+            <option value="Shopping">Shopping</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <button onclick="openExpenseModal()" class="edit-only px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm">
+          + Add Expense
+        </button>
+      </div>
+
+      <div id="expenseList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- MEMBERS TAB -->
+    <section id="view-members" class="hidden space-y-4">
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm edit-only">
+        <h2 class="font-bold text-slate-900 mb-2">Add Traveler</h2>
+        <div class="flex gap-2">
+          <input id="newMemberName" type="text" placeholder="Friend's name (e.g., Rahul)" class="flex-1 text-sm border border-slate-300 rounded-xl px-3 py-2" />
+          <button onclick="addMember()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Add</button>
+        </div>
+      </div>
+
+      <div id="membersList" class="grid sm:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- SETTLE UP TAB -->
+    <section id="view-settle" class="hidden space-y-4">
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-slate-900">Who Owes Whom</h2>
+          <span class="text-xs text-slate-500">Minimum transfers needed</span>
+        </div>
+        <div id="settlementPlan" class="space-y-2.5"></div>
+      </div>
+
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <h2 class="font-bold text-slate-900 mb-3">Recorded Settlements</h2>
+        <div id="settlementHistory" class="space-y-2"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ADD / EDIT EXPENSE MODAL -->
+  <div id="expenseModal" class="hidden fixed inset-0 modal-bg z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="expenseModalTitle" class="font-bold text-lg">Add Expense</h3>
+        <button onclick="closeModal('expenseModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <input type="hidden" id="editExpenseId" />
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Title</label>
+          <input id="expTitle" type="text" placeholder="e.g., Train Tickets, Hotel, Dinner" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Amount</label>
+            <input id="expAmount" type="number" step="0.01" placeholder="0" oninput="renderSplitInputs()" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Category</label>
+            <select id="expCategory" class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white">
+              <option>Transport</option>
+              <option>Stay</option>
+              <option>Food</option>
+              <option>Tickets</option>
+              <option>Shopping</option>
+              <option>Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Paid By</label>
+            <select id="expPaidBy" class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Date</label>
+            <input id="expDate" type="date" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Split Type</label>
+          <div class="flex gap-2">
+            <button type="button" onclick="setSplitMode('equal')" id="btnSplitEqual" class="flex-1 py-1.5 rounded-lg border font-medium bg-blue-600 text-white">Equal</button>
+            <button type="button" onclick="setSplitMode('exact')" id="btnSplitExact" class="flex-1 py-1.5 rounded-lg border font-medium bg-slate-100 text-slate-700">Exact Amounts</button>
+          </div>
+        </div>
+        <div id="splitInputs" class="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50"></div>
+        <div id="splitValidation" class="text-xs text-red-600 hidden"></div>
+        <button onclick="saveExpense()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold mt-2">Save Expense</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEW TRIP MODAL -->
+  <div id="newTripModal" class="hidden fixed inset-0 modal-bg z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="font-bold text-lg">Create New Trip</h3>
+        <button onclick="closeModal('newTripModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Trip Name</label>
+          <input id="newTripName" type="text" placeholder="e.g., Jammu & Srinagar Trip" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Currency</label>
+            <select id="newTripCurrency" class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white">
+              <option value="₹">₹ INR</option>
+              <option value="$">$ USD</option>
+              <option value="€">€ EUR</option>
+              <option value="£">£ GBP</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Budget (Optional)</label>
+            <input id="newTripBudget" type="number" placeholder="e.g., 15000" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Members (comma separated)</label>
+          <input id="newTripMembers" type="text" placeholder="e.g., Aman, Rohit, Vikash" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+        </div>
+        <button onclick="createTrip()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold">Create Trip</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHARE MODAL -->
+  <div id="shareModal" class="hidden fixed inset-0 modal-bg z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-bold text-lg">Share Trip with Friends</h3>
+        <button onclick="closeModal('shareModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+      </div>
+      <p class="text-xs text-slate-500 mb-3">
+        Your trip data is embedded directly inside this link. Whenever you add new expenses, share the updated link so your friends see the latest totals.
+      </p>
+
+      <div class="flex gap-2 mb-3 text-xs">
+        <button onclick="setShareMode('view')" id="shareModeView" class="flex-1 py-1.5 rounded-lg border font-semibold bg-blue-600 text-white">Read-Only View</button>
+        <button onclick="setShareMode('edit')" id="shareModeEdit" class="flex-1 py-1.5 rounded-lg border font-semibold bg-slate-100 text-slate-700">Allow Editing</button>
+      </div>
+
+      <div class="flex gap-2 mb-3">
+        <input id="shareLinkInput" type="text" readonly class="flex-1 text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 text-slate-600" />
+        <button onclick="copyShareLink()" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Copy</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <button onclick="shareOnWhatsApp()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+          Send on WhatsApp
+        </button>
+        <button onclick="copyTextSummary()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-semibold">
+          Copy Text Summary
+        </button>
+      </div>
+      <button onclick="exportCSV()" class="w-full mt-2 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        Download CSV Spreadsheet
+      </button>
+      <div id="shareToast" class="text-center text-xs text-emerald-600 font-medium mt-2 hidden"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'tripsplit_v2_data';
+    const COLORS = ['#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777'];
+    let state = { trips: [], activeTripId: null };
+    let currentTab = 'overview';
+    let currentSplitMode = 'equal';
+    let shareMode = 'view';
+    let isReadOnly = false;
+    let viewingSharedTrip = null;
+
+    // UTF-8 safe Base64URL encoding for shareable links
+    function encodeTrip(obj) {
+      const bytes = new TextEncoder().encode(JSON.stringify(obj));
+      let bin = '';
+      bytes.forEach(b => bin += String.fromCharCode(b));
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function decodeTrip(str) {
+      let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+
+    function defaultSampleTrip() {
+      return {
+        id: 'trip_' + Date.now(),
+        name: 'Parsnath Group Trip',
+        currency: '₹',
+        budget: 35000,
+        members: [
+          { id: 'm1', name: 'Kartik' },
+          { id: 'm2', name: 'Gaurav' },
+          { id: 'm3', name: 'Harsh' }
+        ],
+        expenses: [
+          { id: 'e1', title: 'Train Tickets', amount: 2400, category: 'Transport', paidBy: 'm1', date: new Date().toISOString().slice(0,10), splitMode: 'equal', splits: { m1: 800, m2: 800, m3: 800 } },
+          { id: 'e2', title: 'Hostel Stay (2 Nights)', amount: 3600, category: 'Stay', paidBy: 'm2', date: new Date().toISOString().slice(0,10), splitMode: 'equal', splits: { m1: 1200, m2: 1200, m3: 1200 } },
+          { id: 'e3', title: 'Dinner & Snacks', amount: 1500, category: 'Food', paidBy: 'm3', date: new Date().toISOString().slice(0,10), splitMode: 'equal', splits: { m1: 500, m2: 500, m3: 500 } }
+        ],
+        settlements: []
+      };
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) state = JSON.parse(saved);
+      } catch (e) {}
+      if (!state.trips || !state.trips.length) {
+        const sample = defaultSampleTrip();
+        state = { trips: [sample], activeTripId: sample.id };
+        saveState();
+      }
+      checkSharedHash();
+    }
+
+    function checkSharedHash() {
+      const hash = window.location.hash;
+      if (hash && hash.includes('trip=')) {
+        try {
+          const params = new URLSearchParams(hash.slice(1));
+          const encoded = params.get('trip');
+          const mode = params.get('mode') || 'view';
+          if (encoded) {
+            viewingSharedTrip = decodeTrip(encoded);
+            isReadOnly = (mode === 'view');
+            document.getElementById('sharedBanner').classList.remove('hidden');
+            document.getElementById('sharedBannerText').textContent = isReadOnly
+              ? `Viewing shared trip "${viewingSharedTrip.name}" (Read-Only)`
+              : `Viewing shared trip "${viewingSharedTrip.name}"`;
+          }
+        } catch (e) {
+          console.error('Invalid share link', e);
+        }
+      }
+    }
+
+    function saveSharedTripLocally() {
+      if (!viewingSharedTrip) return;
+      const copy = JSON.parse(JSON.stringify(viewingSharedTrip));
+      copy.id = 'trip_' + Date.now();
+      state.trips.unshift(copy);
+      state.activeTripId = copy.id;
+      viewingSharedTrip = null;
+      isReadOnly = false;
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      document.getElementById('sharedBanner').classList.add('hidden');
+      saveState();
+      render();
+    }
+
+    function saveState() {
+      if (viewingSharedTrip) return;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getTrip() {
+      if (viewingSharedTrip) return viewingSharedTrip;
+      return state.trips.find(t => t.id === state.activeTripId) || state.trips[0];
+    }
+
+    function fmt(amount, trip = getTrip()) {
+      return `${trip.currency}${Number(amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    }
+
+    function memberName(id, trip = getTrip()) {
+      const m = trip.members.find(x => x.id === id);
+      return m ? m.name : 'Unknown';
+    }
+
+    function memberColor(id, trip = getTrip()) {
+      const idx = trip.members.findIndex(x => x.id === id);
+      return COLORS[(idx >= 0 ? idx : 0) % COLORS.length];
+    }
+
+    function calculateBalances(trip) {
+      const stats = {};
+      trip.members.forEach(m => stats[m.id] = { paid: 0, share: 0, net: 0 });
+
+      trip.expenses.forEach(exp => {
+        if (stats[exp.paidBy]) stats[exp.paidBy].paid += Number(exp.amount);
+        Object.entries(exp.splits || {}).forEach(([mid, amt]) => {
+          if (stats[mid]) stats[mid].share += Number(amt);
+        });
+      });
+
+      Object.keys(stats).forEach(mid => {
+        stats[mid].net = stats[mid].paid - stats[mid].share;
+      });
+
+      (trip.settlements || []).forEach(s => {
+        if (stats[s.from]) stats[s.from].net += Number(s.amount);
+        if (stats[s.to]) stats[s.to].net -= Number(s.amount);
+      });
+
+      return stats;
+    }
+
+    function computeSettlements(trip) {
+      const stats = calculateBalances(trip);
+      const debtors = [], creditors = [];
+      Object.entries(stats).forEach(([id, s]) => {
+        const net = Math.round(s.net * 100) / 100;
+        if (net < -0.01) debtors.push({ id, amt: -net });
+        else if (net > 0.01) creditors.push({ id, amt: net });
+      });
+
+      debtors.sort((a, b) => b.amt - a.amt);
+      creditors.sort((a, b) => b.amt - a.amt);
+
+      const transfers = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = Math.min(debtors[i].amt, creditors[j].amt);
+        if (pay > 0.01) {
+          transfers.push({ from: debtors[i].id, to: creditors[j].id, amount: Math.round(pay * 100) / 100 });
+        }
+        debtors[i].amt -= pay;
+        creditors[j].amt -= pay;
+        if (debtors[i].amt < 0.01) i++;
+        if (creditors[j].amt < 0.01) j++;
+      }
+      return transfers;
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      ['overview', 'expenses', 'members', 'settle'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('tab-' + t);
+        btn.classList.toggle('tab-active', t === tab);
+        btn.classList.toggle('bg-slate-100', t !== tab);
+        btn.classList.toggle('text-slate-700', t !== tab);
+      });
+      render();
+    }
+
+    function switchTrip(id) {
+      viewingSharedTrip = null;
+      isReadOnly = false;
+      document.getElementById('sharedBanner').classList.add('hidden');
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      state.activeTripId = id;
+      saveState();
+      render();
+    }
+
+    function render() {
+      const trip = getTrip();
+      const stats = calculateBalances(trip);
+      const total = trip.expenses.reduce((s, e) => s + Number(e.amount), 0);
+      const avg = trip.members.length ? total / trip.members.length : 0;
+
+      // Trip Selector
+      const sel = document.getElementById('tripSelector');
+      sel.innerHTML = state.trips.map(t => `<option value="${t.id}" ${!viewingSharedTrip && t.id === trip.id ? 'selected' : ''}>${t.name}</option>`).join('');
+      if (viewingSharedTrip) {
+        sel.innerHTML = `<option selected>${viewingSharedTrip.name} (Shared)</option>` + sel.innerHTML;
+      }
+
+      // Hide edit controls if read-only
+      document.querySelectorAll('.edit-only').forEach(el => el.classList.toggle('hidden', isReadOnly));
+
+      // Overview Stats
+      document.getElementById('statTotal').textContent = fmt(total, trip);
+      document.getElementById('statAvg').textContent = fmt(avg, trip);
+      document.getElementById('statMembers').textContent = trip.members.length;
+      document.getElementById('statCount').textContent = trip.expenses.length;
+
+      // Budget
+      const bCard = document.getElementById('budgetCard');
+      if (trip.budget && trip.budget > 0) {
+        bCard.classList.remove('hidden');
+        const pct = Math.min(100, Math.round((total / trip.budget) * 100));
+        document.getElementById('budgetText').textContent = `${fmt(total, trip)} / ${fmt(trip.budget, trip)} (${pct}%)`;
+        const bar = document.getElementById('budgetBar');
+        bar.style.width = pct + '%';
+        bar.className = `h-3 rounded-full transition-all ${total > trip.budget ? 'bg-red-500' : 'bg-blue-600'}`;
+      } else {
+        bCard.classList.add('hidden');
+      }
+
+      // Category Breakdown
+      const catTotals = {};
+      trip.expenses.forEach(e => catTotals[e.category] = (catTotals[e.category] || 0) + Number(e.amount));
+      const catEl = document.getElementById('categoryBreakdown');
+      const cats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+      catEl.innerHTML = cats.length ? cats.map(([cat, amt]) => {
+        const pct = total ? Math.round((amt / total) * 100) : 0;
+        return `
+          <div>
+            <div class="flex justify-between text-sm mb-1">
+              <span class="font-medium">${cat}</span>
+              <span class="text-slate-600">${fmt(amt, trip)} (${pct}%)</span>
+            </div>
+            <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+              <div class="bg-blue-500 h-2.5 rounded-full" style="width:${pct}%"></div>
+            </div>
+          </div>`;
+      }).join('') : '<p class="text-sm text-slate-400">No expenses added yet.</p>';
+
+      // Member Summary
+      document.getElementById('memberSummaryList').innerHTML = trip.members.map(m => {
+        const s = stats[m.id] || { paid: 0, share: 0, net: 0 };
+        const badge = s.net > 0.01
+          ? `<span class="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full text-xs font-semibold">Gets ${fmt(s.net, trip)}</span>`
+          : s.net < -0.01
+          ? `<span class="text-red-700 bg-red-50 px-2 py-0.5 rounded-full text-xs font-semibold">Owes ${fmt(-s.net, trip)}</span>`
+          : `<span class="text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full text-xs font-semibold">Settled</span>`;
+        return `
+          <div class="flex items-center justify-between py-2 border-b border-slate-100 last:border-0">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-full text-white flex items-center justify-center font-bold text-xs" style="background:${memberColor(m.id, trip)}">${m.name[0].toUpperCase()}</div>
+              <div>
+                <div class="font-semibold text-sm">${m.name}</div>
+                <div class="text-xs text-slate-500">Paid ${fmt(s.paid, trip)} · Share ${fmt(s.share, trip)}</div>
+              </div>
+            </div>
+            ${badge}
+          </div>`;
+      }).join('');
+
+      // Expenses List
+      const q = (document.getElementById('searchExpense').value || '').toLowerCase();
+      const fCat = document.getElementById('filterCategory').value;
+      const filtered = trip.expenses.filter(e =>
+        (fCat === 'All' || e.category === fCat) &&
+        (e.title.toLowerCase().includes(q) || memberName(e.paidBy, trip).toLowerCase().includes(q))
+      );
+      document.getElementById('expenseList').innerHTML = filtered.length ? filtered.slice().reverse().map(e => `
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-900">${e.title}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${e.category}</span>
+            </div>
+            <div class="text-xs text-slate-500 mt-1">
+              Paid by <strong class="text-slate-700">${memberName(e.paidBy, trip)}</strong> · ${e.date} · Split among ${Object.keys(e.splits || {}).length}
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold text-base text-slate-900">${fmt(e.amount, trip)}</div>
+            ${!isReadOnly ? `
+              <div class="flex gap-2 justify-end mt-1 text-xs">
+                <button onclick="openExpenseModal('${e.id}')" class="text-blue-600 hover:underline">Edit</button>
+                <button onclick="deleteExpense('${e.id}')" class="text-red-500 hover:underline">Delete</button>
+              </div>` : ''}
+          </div>
+        </div>
+      `).join('') : '<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-400">No matching expenses.</div>';
+
+      // Members List
+      document.getElementById('membersList').innerHTML = trip.members.map(m => {
+        const s = stats[m.id] || { paid: 0, share: 0, net: 0 };
+        return `
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-full text-white flex items-center justify-center font-bold" style="background:${memberColor(m.id, trip)}">${m.name[0].toUpperCase()}</div>
+              <div>
+                <div class="font-bold">${m.name}</div>
+                <div class="text-xs text-slate-500">Paid: ${fmt(s.paid, trip)} | Share: ${fmt(s.share, trip)}</div>
+              </div>
+            </div>
+            ${!isReadOnly ? `<button onclick="removeMember('${m.id}')" class="text-xs text-red-500 hover:underline">Remove</button>` : ''}
+          </div>`;
+      }).join('');
+
+      // Settle Up Plan
+      const transfers = computeSettlements(trip);
+      document.getElementById('settlementPlan').innerHTML = transfers.length ? transfers.map(t => `
+        <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-sm">
+            <strong class="text-slate-900">${memberName(t.from, trip)}</strong>
+            <span class="text-slate-500 mx-1">pays</span>
+            <strong class="text-slate-900">${memberName(t.to, trip)}</strong>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <span class="font-bold text-blue-600">${fmt(t.amount, trip)}</span>
+            ${!isReadOnly ? `<button onclick="markSettled('${t.from}','${t.to}',${t.amount})" class="text-xs px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700">Mark Paid</button>` : ''}
+          </div>
+        </div>
+      `).join('') : '<p class="text-sm text-emerald-600 font-medium">Everyone is all settled up!</p>';
+
+      // Settlement History
+      const hist = trip.settlements || [];
+      document.getElementById('settlementHistory').innerHTML = hist.length ? hist.slice().reverse().map(s => `
+        <div class="flex items-center justify-between text-xs py-2 border-b border-slate-100 last:border-0">
+          <span><strong>${memberName(s.from, trip)}</strong> paid <strong>${memberName(s.to, trip)}</strong> ${fmt(s.amount, trip)} (${s.date})</span>
+          ${!isReadOnly ? `<button onclick="undoSettlement('${s.id}')" class="text-red-500 hover:underline">Undo</button>` : ''}
+        </div>
+      `).join('') : '<p class="text-xs text-slate-400">No settlements recorded yet.</p>';
+    }
+
+    // Expense Modal Logic
+    function openExpenseModal(expId = null) {
+      const trip = getTrip();
+      if (!trip.members.length) return alert('Add at least one member first!');
+      document.getElementById('editExpenseId').value = expId || '';
+      document.getElementById('expenseModalTitle').textContent = expId ? 'Edit Expense' : 'Add Expense';
+      document.getElementById('expPaidBy').innerHTML = trip.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+      document.getElementById('splitValidation').classList.add('hidden');
+
+      if (expId) {
+        const exp = trip.expenses.find(e => e.id === expId);
+        document.getElementById('expTitle').value = exp.title;
+        document.getElementById('expAmount').value = exp.amount;
+        document.getElementById('expCategory').value = exp.category;
+        document.getElementById('expPaidBy').value = exp.paidBy;
+        document.getElementById('expDate').value = exp.date;
+        currentSplitMode = exp.splitMode || 'equal';
+        setSplitMode(currentSplitMode, exp.splits);
+      } else {
+        document.getElementById('expTitle').value = '';
+        document.getElementById('expAmount').value = '';
+        document.getElementById('expCategory').value = 'Food';
+        document.getElementById('expDate').value = new Date().toISOString().slice(0, 10);
+        currentSplitMode = 'equal';
+        setSplitMode('equal');
+      }
+      document.getElementById('expenseModal').classList.remove('hidden');
+    }
+
+    function setSplitMode(mode, existingSplits = null) {
+      currentSplitMode = mode;
+      document.getElementById('btnSplitEqual').className = `flex-1 py-1.5 rounded-lg border font-medium ${mode === 'equal' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}`;
+      document.getElementById('btnSplitExact').className = `flex-1 py-1.5 rounded-lg border font-medium ${mode === 'exact' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}`;
+      renderSplitInputs(existingSplits);
+    }
+
+    function renderSplitInputs(existingSplits = null) {
+      const trip = getTrip();
+      const total = Number(document.getElementById('expAmount').value) || 0;
+      const box = document.getElementById('splitInputs');
+
+      if (currentSplitMode === 'equal') {
+        box.innerHTML = trip.members.map(m => {
+          const checked = existingSplits ? (existingSplits[m.id] !== undefined) : true;
+          return `
+            <label class="flex items-center justify-between text-xs cursor-pointer">
+              <span class="flex items-center gap-2">
+                <input type="checkbox" class="split-check rounded" value="${m.id}" ${checked ? 'checked' : ''} onchange="updateEqualPreview()" />
+                <span>${m.name}</span>
+              </span>
+              <span id="eq-prev-${m.id}" class="text-slate-500"></span>
+            </label>`;
+        }).join('');
+        updateEqualPreview();
+      } else {
+        const defVal = trip.members.length ? (total / trip.members.length).toFixed(2) : 0;
+        box.innerHTML = trip.members.map(m => {
+          const val = existingSplits && existingSplits[m.id] !== undefined ? existingSplits[m.id] : defVal;
+          return `
+            <div class="flex items-center justify-between text-xs gap-2">
+              <span>${m.name}</span>
+              <input type="number" step="0.01" data-mid="${m.id}" value="${val}" class="split-exact w-24 border border-slate-300 rounded-lg px-2 py-1 text-right bg-white" />
+            </div>`;
+        }).join('');
+      }
+    }
+
+    function updateEqualPreview() {
+      const trip = getTrip();
+      const total = Number(document.getElementById('expAmount').value) || 0;
+      const checked = Array.from(document.querySelectorAll('.split-check:checked')).map(c => c.value);
+      const share = checked.length ? total / checked.length : 0;
+      trip.members.forEach(m => {
+        const el = document.getElementById('eq-prev-' + m.id);
+        if (el) el.textContent = checked.includes(m.id) ? fmt(share, trip) : fmt(0, trip);
+      });
+    }
+
+    function saveExpense() {
+      const trip = getTrip();
+      const title = document.getElementById('expTitle').value.trim();
+      const amount = Number(document.getElementById('expAmount').value);
+      const category = document.getElementById('expCategory').value;
+      const paidBy = document.getElementById('expPaidBy').value;
+      const date = document.getElementById('expDate').value || new Date().toISOString().slice(0, 10);
+      const errEl = document.getElementById('splitValidation');
+
+      if (!title || amount <= 0) {
+        errEl.textContent = 'Please enter a valid title and amount.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const splits = {};
+      if (currentSplitMode === 'equal') {
+        const checked = Array.from(document.querySelectorAll('.split-check:checked')).map(c => c.value);
+        if (!checked.length) {
+          errEl.textContent = 'Select at least one person to split with.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        const each = Math.round((amount / checked.length) * 100) / 100;
+        checked.forEach(id => splits[id] = each);
+      } else {
+        let sum = 0;
+        document.querySelectorAll('.split-exact').forEach(inp => {
+          const val = Number(inp.value) || 0;
+          if (val > 0) splits[inp.dataset.mid] = val;
+          sum += val;
+        });
+        if (Math.abs(sum - amount) > 0.5) {
+          errEl.textContent = `Exact shares (${fmt(sum, trip)}) must equal total (${fmt(amount, trip)}).`;
+          errEl.classList.remove('hidden');
+          return;
+        }
+      }
+
+      const editId = document.getElementById('editExpenseId').value;
+      if (editId) {
+        const idx = trip.expenses.findIndex(e => e.id === editId);
+        if (idx > -1) trip.expenses[idx] = { id: editId, title, amount, category, paidBy, date, splitMode: currentSplitMode, splits };
+      } else {
+        trip.expenses.push({ id: 'e_' + Date.now(), title, amount, category, paidBy, date, splitMode: currentSplitMode, splits });
+      }
+
+      saveState();
+      closeModal('expenseModal');
+      render();
+    }
+
+    function deleteExpense(id) {
+      if (!confirm('Delete this expense?')) return;
+      const trip = getTrip();
+      trip.expenses = trip.expenses.filter(e => e.id !== id);
+      saveState();
+      render();
+    }
+
+    // Members
+    function addMember() {
+      const inp = document.getElementById('newMemberName');
+      const name = inp.value.trim();
+      if (!name) return;
+      const trip = getTrip();
+      trip.members.push({ id: 'm_' + Date.now(), name });
+      inp.value = '';
+      saveState();
+      render();
+    }
+
+    function removeMember(id) {
+      const trip = getTrip();
+      const used = trip.expenses.some(e => e.paidBy === id || (e.splits && e.splits[id] !== undefined));
+      if (used) return alert('Cannot remove a member who is part of existing expenses.');
+      trip.members = trip.members.filter(m => m.id !== id);
+      saveState();
+      render();
+    }
+
+    // Settlements
+    function markSettled(from, to, amount) {
+      const trip = getTrip();
+      trip.settlements = trip.settlements || [];
+      trip.settlements.push({ id: 's_' + Date.now(), from, to, amount, date: new Date().toISOString().slice(0, 10) });
+      saveState();
+      render();
+    }
+
+    function undoSettlement(id) {
+      const trip = getTrip();
+      trip.settlements = (trip.settlements || []).filter(s => s.id !== id);
+      saveState();
+      render();
+    }
+
+    // New Trip
+    function openNewTripModal() {
+      document.getElementById('newTripModal').classList.remove('hidden');
+    }
+
+    function createTrip() {
+      const name = document.getElementById('newTripName').value.trim();
+      if (!name) return alert('Enter a trip name');
+      const currency = document.getElementById('newTripCurrency').value;
+      const budget = Number(document.getElementById('newTripBudget').value) || 0;
+      const rawMembers = document.getElementById('newTripMembers').value.split(',').map(s => s.trim()).filter(Boolean);
+      const members = (rawMembers.length ? rawMembers : ['You', 'Friend 1']).map((m, i) => ({ id: 'm_' + Date.now() + '_' + i, name: m }));
+
+      const newTrip = { id: 'trip_' + Date.now(), name, currency, budget, members, expenses: [], settlements: [] };
+      viewingSharedTrip = null;
+      isReadOnly = false;
+      document.getElementById('sharedBanner').classList.add('hidden');
+      state.trips.unshift(newTrip);
+      state.activeTripId = newTrip.id;
+      saveState();
+      closeModal('newTripModal');
+      document.getElementById('newTripName').value = '';
+      document.getElementById('newTripBudget').value = '';
+      document.getElementById('newTripMembers').value = '';
+      render();
+    }
+
+    // Share & Export
+    function openShareModal() {
+      document.getElementById('shareToast').classList.add('hidden');
+      updateShareLink();
+      document.getElementById('shareModal').classList.remove('hidden');
+    }
+
+    function setShareMode(mode) {
+      shareMode = mode;
+      document.getElementById('shareModeView').className = `flex-1 py-1.5 rounded-lg border font-semibold ${mode === 'view' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}`;
+      document.getElementById('shareModeEdit').className = `flex-1 py-1.5 rounded-lg border font-semibold ${mode === 'edit' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}`;
+      updateShareLink();
+    }
+
+    function updateShareLink() {
+      const trip = getTrip();
+      const baseUrl = window.location.href.split('#')[0];
+      const encoded = encodeTrip(trip);
+      document.getElementById('shareLinkInput').value = `${baseUrl}#trip=${encoded}&mode=${shareMode}`;
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('shareToast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2500);
+    }
+
+    function copyShareLink() {
+      const link = document.getElementById('shareLinkInput').value;
+      navigator.clipboard.writeText(link).then(() => showToast('Share link copied!'));
+    }
+
+    function buildSummaryText() {
+      const trip = getTrip();
+      const total = trip.expenses.reduce((s, e) => s + Number(e.amount), 0);
+      const transfers = computeSettlements(trip);
+      let text = `*${trip.name} — Expense Summary*\nTotal Spent: ${fmt(total, trip)}\n\n*Settlements:*\n`;
+      text += transfers.length
+        ? transfers.map(t => `• ${memberName(t.from, trip)} pays ${memberName(t.to, trip)}: ${fmt(t.amount, trip)}`).join('\n')
+        : '• Everyone is settled up!';
+      return text;
+    }
+
+    function copyTextSummary() {
+      navigator.clipboard.writeText(buildSummaryText()).then(() => showToast('WhatsApp summary copied!'));
+    }
+
+    function shareOnWhatsApp() {
+      const link = document.getElementById('shareLinkInput').value;
+      const msg = `${buildSummaryText()}\n\nView full breakdown here:\n${link}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    function exportCSV() {
+      const trip = getTrip();
+      const rows = [['Date', 'Title', 'Category', 'Paid By', 'Amount']];
+      trip.expenses.forEach(e => rows.push([e.date, `"${e.title}"`, e.category, `"${memberName(e.paidBy, trip)}"`, e.amount]));
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${trip.name.replace(/\s+/g, '_')}_expenses.csv`;
+      a.click();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    loadState();
+    setTab('overview');
+  </script>
+</body>
+</html>
